@@ -1,0 +1,92 @@
+[
+{
+  "model": "pages.course",
+  "pk": 1,
+  "fields": {
+    "name": "國文",
+    "credits": 3,
+    "is_required": true,
+    "time_slot": null
+  }
+},
+{
+  "model": "pages.course",
+  "pk": 2,
+  "fields": {
+    "name": "英文",
+    "credits": 3,
+    "is_required": true,
+    "time_slot": null
+  }
+},
+{
+  "model": "pages.course",
+  "pk": 3,
+  "fields": {
+    "name": "微積分",
+    "credits": 3,
+    "is_required": true,
+    "time_slot": null
+  }
+},
+{
+  "model": "pages.course",
+  "pk": 4,
+  "fields": {
+    "name": "電子商務",
+    "credits": 3,
+    "is_required": true,
+    "time_slot": null
+  }
+},
+{
+  "model": "pages.course",
+  "pk": 5,
+  "fields": {
+    "name": "系統分析與規劃",
+    "credits": 3,
+    "is_required": true,
+    "time_slot": null
+  }
+},
+{
+  "model": "pages.course",
+  "pk": 6,
+  "fields": {
+    "name": "體育",
+    "credits": 2,
+    "is_required": true,
+    "time_slot": null
+  }
+},
+{
+  "model": "pages.course",
+  "pk": 7,
+  "fields": {
+    "name": "程式設計",
+    "credits": 3,
+    "is_required": true,
+    "time_slot": null
+  }
+},
+{
+  "model": "pages.course",
+  "pk": 8,
+  "fields": {
+    "name": "電腦網路",
+    "credits": 2,
+    "is_required": true,
+    "time_slot": null
+  }
+},
+{
+  "model": "pages.course",
+  "pk": 9,
+  "fields": {
+    "name": "資訊管理",
+    "credits": 3,
+    "is_required": true,
+    "time_slot": null
+  }
+}
+]
