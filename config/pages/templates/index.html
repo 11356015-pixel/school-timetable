@@ -8,9 +8,9 @@
 
     <style>
         :root {
-            --primary: #df8b52;
+            --primary: #ef9e69;
             --primary-light: #eef0ff;
-            --bg: #c1d5e7;
+            --bg: #d1dee9;
             --surface: #ffffff;
             --text: #202b3c;
             --muted: #718096;
@@ -196,10 +196,10 @@
             padding: 13px;
             border: 1px solid var(--border);
             border-left: 4px solid var(--required);
-            border-radius: 9px;
+            border-radius: 10px;
             background: white;
             text-align: left;
-            box-shadow: 0 2px 5px rgba(30, 45, 80, .04);
+            box-shadow: 0 2px 6px rgba(30, 45, 80, .04);
             cursor: grab;
             overflow-wrap: anywhere;
         }
@@ -973,13 +973,13 @@
 
             const periods = getPeriods(card);
 
-            // 合併儲存格只在重建時設定，避免重複累加 rowspan。
+            
             targetTd.rowSpan = periods;
             zone.appendChild(card);
 
             card.style.margin = "0";
 
-            // 隱藏被這堂課占用的下方格子。
+            
             for (let i = 1; i < periods; i++) {
                 const nextRow = rows[position.period - 1 + i];
 
