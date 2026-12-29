@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登入 - 我的課表</title>
+    <style>
+        :root {
+            --primary: #ef9e69;
+            --bg: #d1dee9;
+            --surface: #ffffff;
+            --text: #202b3c;
+            --muted: #718096;
+            --border: #e5e9f2;
+            --error: #d34d56;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            padding: 24px;
+            display: grid;
+            place-items: center;
+            font-family: "Microsoft JhengHei", sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+        .card {
+            width: 100%;
+            max-width: 420px;
+            padding: 32px 28px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(30, 45, 80, 0.08);
+        }
+        h1 { margin: 0 0 8px; font-size: 24px; }
+        .subtitle { margin: 0 0 22px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+        .field { margin-bottom: 16px; }
+        label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 700; }
+        input[type="text"], input[type="password"] {
+            width: 100%;
+            padding: 11px 12px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            font: inherit;
+            outline: none;
+        }
+        input:focus { border-color: var(--primary); }
+        .btn-primary {
+            width: 100%;
+            margin-top: 6px;
+            padding: 12px;
+            border: none;
+            border-radius: 9px;
+            background: var(--primary);
+            color: #fff;
+            font: inherit;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .error-box {
+            margin-bottom: 16px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: #fff0f0;
+            color: var(--error);
+            font-size: 13px;
+        }
+        .footer-link { margin-top: 18px; text-align: center; font-size: 13px; color: var(--muted); }
+        .footer-link a { color: #d67638; font-weight: 700; text-decoration: none; }
+        .warn { margin-top: 14px; font-size: 12px; color: var(--muted); text-align: center; }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <h1>team03 課程排課系統</h1>
+        <p class="subtitle">登入後即可讀取課程清單，並將個人排課結果儲存至資料庫。</p>
+
+        {% if form.errors %}
+        <div class="error-box">帳號或密碼不正確，請重新輸入。</div>
+        {% endif %}
+
+        <form method="post" action="{% url 'login' %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next }}">
+
+            <div class="field">
+                <label for="id_username">帳號</label>
+                <input type="text" name="username" id="id_username" autocomplete="username" required autofocus>
+            </div>
+
+            <div class="field">
+                <label for="id_password">密碼</label>
+                <input type="password" name="password" id="id_password" autocomplete="current-password" required>
+            </div>
+
+            <button type="submit" class="btn-primary">登入</button>
+        </form>
+
+        <p class="footer-link">還沒有帳號？<a href="{% url 'register' %}">立即註冊</a></p>
+    </main>
+</body>
+</html>

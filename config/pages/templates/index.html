@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
     <title>我的課表</title>
 
     <style>
@@ -401,6 +402,26 @@
             line-height: 1.7;
         }
 
+        .header-actions {
+            align-items: center;
+        }
+
+        .user-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 10px 14px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: rgba(255, 255, 255, 0.75);
+            color: var(--text);
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .logout-form {
+            margin: 0;
+        }
+
         @media (max-width: 1000px) {
             body {
                 padding: 16px;
@@ -453,19 +474,24 @@
 <header class="page-header">
     <div>
         <h1>我的課表</h1>
+        <p>排課結果將同步儲存至個人帳號。</p>
     </div>
 
     <div class="header-actions">
+        <span class="user-badge">帳號：{{ user.username }}</span>
         <button type="button" class="btn" id="reset-btn">
             清空課表
         </button>
         <button type="button" class="btn btn-primary" id="save-btn">
             儲存課表
         </button>
+        <form method="post" action="{% url 'logout' %}" class="logout-form">
+            {% csrf_token %}
+            <button type="submit" class="btn">登出</button>
+        </form>
     </div>
 </header>
 
-<!-- 學分統計 -->
 <section class="stats">
     <div class="stat-card">
         <div class="stat-label">已排學分</div>
@@ -646,31 +672,22 @@
 <script>
     "use strict";
 
-    // =========================
     // 1. 基本設定
-    // =========================
 
     const DAYS = 5;
     const MAX_PERIODS = 9;
-
-    // 不同網站或不同版本可使用不同儲存名稱。
-    const STORAGE_KEY = "django_course_planner_v2";
+    const API_URL = "/api/schedule/";
+    const CSRF_TOKEN =
+        document.querySelector('meta[name="csrf-token"]')?.content || "";
 
     const pool = document.getElementById("course-pool");
     const table = document.getElementById("schedule-table");
     const tbody = table.querySelector("tbody");
     const notice = document.getElementById("notice");
 
-    // schedule 的資料格式：
-    // {
-    //   "課程ID": { day: 1, period: 2 }
-    // }
-    //
-    // day：1 到 5，代表星期一到星期五
-    // period：1 到 9，代表開始的節次
-
     let schedule = {};
     let draggedId = null;
+    let isLoaded = false;
 
     const cards = Array.from(
         document.querySelectorAll(".course-card[data-course-id]")
@@ -680,9 +697,9 @@
         cards.map(card => [card.dataset.courseId, card])
     );
 
-    // =========================
+
     // 2. 取得課程資料
-    // =========================
+
 
     function getCourse(id) {
         return cardMap.get(String(id)) || null;
@@ -695,11 +712,9 @@
 
     function getPeriods(card) {
         const value = Number(card.dataset.periods);
-
         if (!Number.isInteger(value) || value < 1) {
             return 1;
         }
-
         return Math.min(value, MAX_PERIODS);
     }
 
@@ -707,28 +722,37 @@
         return card.dataset.required === "true";
     }
 
-    // =========================
-    // 3. 提示訊息
-    // =========================
+
+    // 3. 提示訊息與時間格式
+
 
     function showNotice(message, type = "") {
         notice.textContent = message;
         notice.className = "notice";
-
         if (type) {
             notice.classList.add(type);
         }
     }
 
-    // =========================
+    function formatTime(isoString) {
+        const dt = new Date(isoString);
+        if (Number.isNaN(dt.getTime())) {
+            return "";
+        }
+        return dt.toLocaleTimeString("zh-TW", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+        });
+    }
+
+
     // 4. 拖曳功能
-    // =========================
+
 
     function allowDrop(event) {
         event.preventDefault();
-
         const zone = event.target.closest(".drop-zone");
-
         if (zone) {
             zone.classList.add("drag-over");
         }
@@ -736,7 +760,6 @@
 
     function leaveDrop(event) {
         const zone = event.target.closest(".drop-zone");
-
         if (zone && !zone.contains(event.relatedTarget)) {
             zone.classList.remove("drag-over");
         }
@@ -744,62 +767,60 @@
 
     function drag(event) {
         const card = event.target.closest(".course-card");
-
         if (!card) {
             return;
         }
-
         draggedId = card.dataset.courseId;
-
         event.dataTransfer.setData("text/plain", draggedId);
         event.dataTransfer.effectAllowed = "move";
-
         card.style.opacity = "0.55";
     }
 
     function dragEnd(event) {
         const card = event.target.closest(".course-card");
-
         if (card) {
             card.style.opacity = "";
         }
-
         document.querySelectorAll(".drag-over").forEach(zone => {
             zone.classList.remove("drag-over");
         });
-
         draggedId = null;
     }
 
-    function drop(event) {
+    async function drop(event) {
         event.preventDefault();
 
         document.querySelectorAll(".drag-over").forEach(zone => {
             zone.classList.remove("drag-over");
         });
 
-        const zone = event.target.closest(".drop-zone");
+        if (!isLoaded) {
+            showNotice("課表仍在載入中，請稍候再操作。", "error");
+            return;
+        }
 
+        const zone = event.target.closest(".drop-zone");
         if (!zone) {
             return;
         }
 
         const id = event.dataTransfer.getData("text/plain");
-
         if (!id || !getCourse(id)) {
             return;
         }
 
-        // 放回待排區：取消該課程的排課。
+
         if (zone.id === "course-pool") {
+            const previousSchedule = { ...schedule };
             delete schedule[id];
-
             renderSchedule();
-            saveSchedule();
-            updateStats();
-            applyFilters();
+            showNotice("正在同步至資料庫…");
 
-            showNotice("已將課程移回待排區。", "success");
+            const saved = await saveSchedule("已將課程移回待排區，並更新至資料庫。");
+            if (!saved) {
+                schedule = previousSchedule;
+                renderSchedule();
+            }
             return;
         }
 
@@ -817,41 +838,37 @@
             return;
         }
 
-        // 先複製排課資料，只有通過檢查才正式更新。
         const candidate = { ...schedule };
-
-        // 排除這堂課原本的位置，避免移動自己時誤判衝堂。
         delete candidate[id];
-
         candidate[id] = { day, period };
 
         const conflict = findConflict(candidate);
-
         if (conflict) {
             showNotice(conflict, "error");
             return;
         }
 
+        const previousSchedule = { ...schedule };
         schedule = candidate;
-
         renderSchedule();
-        saveSchedule();
-        updateStats();
-        applyFilters();
+        showNotice("正在同步至資料庫…");
 
-        showNotice("排課成功，已自動儲存。", "success");
+        const saved = await saveSchedule("排課成功，已儲存至資料庫。");
+        if (!saved) {
+            schedule = previousSchedule;
+            renderSchedule();
+        }
     }
 
-    // =========================
+
     // 5. 衝堂與節次檢查
-    // =========================
+
 
     function findConflict(candidate) {
         const occupied = new Map();
 
         for (const [id, position] of Object.entries(candidate)) {
             const card = getCourse(id);
-
             if (!card) {
                 continue;
             }
@@ -865,23 +882,14 @@
                 position.period < 1 ||
                 endPeriod > MAX_PERIODS
             ) {
-                return (
-                    card.dataset.name +
-                    " 超出課表範圍，請調整開始節次。"
-                );
+                return card.dataset.name + " 超出課表範圍，請調整開始節次。";
             }
 
-            for (
-                let period = position.period;
-                period <= endPeriod;
-                period++
-            ) {
+            for (let period = position.period; period <= endPeriod; period++) {
                 const key = position.day + "-" + period;
-
                 if (occupied.has(key)) {
                     const otherId = occupied.get(key);
                     const other = getCourse(otherId);
-
                     return (
                         "排課衝突：" +
                         (other ? other.dataset.name : "其他課程") +
@@ -890,7 +898,6 @@
                         " 在同一時間重疊。"
                     );
                 }
-
                 occupied.set(key, id);
             }
         }
@@ -898,41 +905,34 @@
         return null;
     }
 
-    // =========================
+
     // 6. 重建課表與 rowspan
-    // =========================
+
 
     function renderSchedule() {
-        // 先將全部課程移回左側，避免舊的 rowspan 或 DOM 位置殘留。
         cards.forEach(card => {
             pool.appendChild(card);
             card.style.margin = "";
         });
 
-        // 還原所有儲存格，清除舊的合併狀態。
         const rows = Array.from(tbody.rows);
-
         rows.forEach(row => {
             Array.from(row.cells).forEach((td, index) => {
                 if (index === 0) {
                     return;
                 }
-
                 td.hidden = false;
                 td.rowSpan = 1;
                 delete td.dataset.hiddenBy;
 
                 const zone = td.querySelector(".cell-zone");
-
                 if (zone) {
                     zone.classList.remove("drag-over");
                 }
             });
         });
 
-        // 重新檢查資料，避免載入錯誤或舊版本資料時蓋住課程。
         const conflict = findConflict(schedule);
-
         if (conflict) {
             schedule = {};
             showNotice("已排課資料有衝突，已清空排課位置，請重新安排。", "error");
@@ -942,70 +942,45 @@
             if (a[1].day !== b[1].day) {
                 return a[1].day - b[1].day;
             }
-
             return a[1].period - b[1].period;
         });
 
         entries.forEach(([id, position]) => {
             const card = getCourse(id);
-
             if (!card) {
                 return;
             }
 
             const startRow = rows[position.period - 1];
-
-            if (!startRow) {
-                return;
-            }
-
-            const targetTd = startRow.cells[position.day];
-
-            if (!targetTd) {
-                return;
-            }
-
-            const zone = targetTd.querySelector(".cell-zone");
-
+            const targetTd = startRow ? startRow.cells[position.day] : null;
+            const zone = targetTd ? targetTd.querySelector(".cell-zone") : null;
             if (!zone) {
                 return;
             }
 
             const periods = getPeriods(card);
-
-            
             targetTd.rowSpan = periods;
             zone.appendChild(card);
-
             card.style.margin = "0";
 
-            
             for (let i = 1; i < periods; i++) {
                 const nextRow = rows[position.period - 1 + i];
-
-                if (!nextRow) {
-                    break;
-                }
-
-                const nextTd = nextRow.cells[position.day];
-
+                const nextTd = nextRow ? nextRow.cells[position.day] : null;
                 if (!nextTd) {
                     break;
                 }
-
                 nextTd.hidden = true;
                 nextTd.dataset.hiddenBy = id;
             }
         });
 
-        // 保留左側標題、提示及搜尋功能，只控制課程卡片。
         updateStats();
         applyFilters();
     }
 
-    // =========================
+
     // 7. 學分統計
-    // =========================
+
 
     function updateStats() {
         let total = 0;
@@ -1015,13 +990,10 @@
 
         for (const id of Object.keys(schedule)) {
             const card = getCourse(id);
-
             if (!card) {
                 continue;
             }
-
             const credits = getCredits(card);
-
             total += credits;
             count++;
 
@@ -1040,21 +1012,19 @@
         const pendingCount = cards.filter(
             card => !schedule[card.dataset.courseId]
         ).length;
-
         document.getElementById("pool-count").textContent =
             pendingCount + " 門待排";
     }
 
-    // =========================
+
     // 8. 搜尋與篩選
-    // =========================
+
 
     function applyFilters() {
         const keyword = document
             .getElementById("course-search")
             .value.trim()
             .toLowerCase();
-
         const type = document.getElementById("type-filter").value;
         const status = document.getElementById("status-filter").value;
 
@@ -1063,186 +1033,218 @@
         cards.forEach(card => {
             const id = card.dataset.courseId;
             const isScheduled = Boolean(schedule[id]);
-
             const searchableText = (
                 card.dataset.name + " " + card.dataset.teacher
             ).toLowerCase();
 
             const matchesKeyword = searchableText.includes(keyword);
-
             const matchesType =
                 type === "all" ||
                 (type === "required" && getRequired(card)) ||
                 (type === "elective" && !getRequired(card));
-
             const matchesStatus =
                 status === "all" ||
                 (status === "scheduled" && isScheduled) ||
                 (status === "pending" && !isScheduled);
 
-            const visible =
-                matchesKeyword && matchesType && matchesStatus;
-
+            const visible = matchesKeyword && matchesType && matchesStatus;
             card.hidden = !visible;
-
             if (visible) {
                 visibleCount++;
             }
         });
 
-        document.getElementById("filter-empty").hidden =
-            visibleCount !== 0;
+        document.getElementById("filter-empty").hidden = visibleCount !== 0;
     }
 
     document
         .getElementById("course-search")
         .addEventListener("input", applyFilters);
-
     document
         .getElementById("type-filter")
         .addEventListener("change", applyFilters);
-
     document
         .getElementById("status-filter")
         .addEventListener("change", applyFilters);
 
-    // =========================
-    // 9. 自動儲存與讀取
-    // =========================
 
-    function saveSchedule() {
+    // 9. 資料庫讀取與儲存（API）
+
+
+    async function saveSchedule(successMessage = "") {
+        if (!isLoaded) {
+            showNotice("尚未成功載入資料庫，請先重新整理頁面。", "error");
+            return false;
+        }
+
+        updateSaveStatus("儲存中…");
+
         try {
-            const data = {
-                version: 2,
-                schedule: schedule
-            };
+            const response = await fetch(API_URL, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": CSRF_TOKEN,
+                },
+                body: JSON.stringify({ schedule }),
+            });
 
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-            updateSaveStatus("已儲存至此瀏覽器");
+            if (response.status === 401) {
+                showNotice("登入已逾時，請重新登入後再試。", "error");
+                window.location.href = "/login/";
+                return false;
+            }
+
+            if (response.status === 403) {
+                updateSaveStatus("驗證逾時");
+                showNotice("安全驗證已逾時，請重新整理頁面後再試。", "error");
+                return false;
+            }
+
+            if (!response.ok) {
+                throw new Error("HTTP " + response.status);
+            }
+
+            const data = await response.json();
+            const timeText = data.updated_at ? formatTime(data.updated_at) : "";
+            updateSaveStatus(
+                timeText ? "已儲存至資料庫（" + timeText + "）" : "已儲存至資料庫"
+            );
+
+            if (successMessage) {
+                showNotice(successMessage, "success");
+            }
             return true;
         } catch (error) {
-            updateSaveStatus("儲存失敗，請檢查瀏覽器設定");
+            updateSaveStatus("儲存失敗");
+            showNotice("儲存至資料庫失敗，請檢查網路後重試。", "error");
             return false;
         }
     }
 
-    function loadSchedule() {
-        try {
-            const raw = localStorage.getItem(STORAGE_KEY);
+    async function loadSchedule() {
+        updateSaveStatus("載入課表中…");
 
-            if (!raw) {
-                schedule = {};
+        try {
+            const response = await fetch(API_URL, {
+                method: "GET",
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+            });
+
+            if (response.status === 401) {
+                window.location.href = "/login/";
                 return;
             }
 
-            const data = JSON.parse(raw);
+            if (!response.ok) {
+                throw new Error("HTTP " + response.status);
+            }
 
-            // 兼容 v2 格式及單純的課程位置物件。
+            const data = await response.json();
             const saved =
                 data && data.schedule && typeof data.schedule === "object"
                     ? data.schedule
-                    : data;
+                    : {};
 
             if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
                 schedule = {};
-                return;
+            } else {
+                const restored = {};
+
+                Object.entries(saved).forEach(([id, position]) => {
+                    if (!getCourse(id) || !position) {
+                        return;
+                    }
+                    const day = Number(position.day);
+                    const period = Number(position.period);
+
+                    if (
+                        Number.isInteger(day) &&
+                        day >= 1 &&
+                        day <= DAYS &&
+                        Number.isInteger(period) &&
+                        period >= 1 &&
+                        period <= MAX_PERIODS
+                    ) {
+                        restored[id] = { day, period };
+                    }
+                });
+
+                schedule = {};
+                Object.entries(restored).forEach(([id, position]) => {
+                    const candidate = { ...schedule, [id]: position };
+                    if (!findConflict(candidate)) {
+                        schedule = candidate;
+                    }
+                });
             }
 
-            const restored = {};
-
-            Object.entries(saved).forEach(([id, position]) => {
-                if (!getCourse(id) || !position) {
-                    return;
-                }
-
-                const day = Number(position.day);
-                const period = Number(position.period);
-
-                if (
-                    Number.isInteger(day) &&
-                    day >= 1 &&
-                    day <= DAYS &&
-                    Number.isInteger(period) &&
-                    period >= 1 &&
-                    period <= MAX_PERIODS
-                ) {
-                    restored[id] = { day, period };
-                }
-            });
-
-            // 逐筆驗證，避免舊資料中衝突的課程互相覆蓋。
-            schedule = {};
-
-            Object.entries(restored).forEach(([id, position]) => {
-                const candidate = {
-                    ...schedule,
-                    [id]: position
-                };
-
-                if (!findConflict(candidate)) {
-                    schedule = candidate;
-                }
-            });
-
+            isLoaded = true;
+            renderSchedule();
+            updateSaveStatus(
+                data.updated_at
+                    ? "已同步資料庫（" + formatTime(data.updated_at) + "）"
+                    : "已連線資料庫（尚無已排紀錄）"
+            );
         } catch (error) {
             schedule = {};
-            showNotice("讀取儲存資料失敗，已載入空白課表。", "error");
+            renderSchedule();
+            isLoaded = false;
+            updateSaveStatus("讀取資料庫失敗");
+            showNotice("讀取課表失敗，請重新整理頁面再試。", "error");
         }
     }
 
     function updateSaveStatus(message) {
         let status = document.getElementById("save-status");
-
         if (!status) {
             status = document.createElement("span");
             status.id = "save-status";
             status.className = "save-status";
-
             document.querySelector(".schedule-toolbar").appendChild(status);
         }
-
         status.textContent = message;
     }
 
-    document.getElementById("save-btn").addEventListener("click", () => {
-        if (saveSchedule()) {
-            showNotice("課表已儲存。", "success");
-        } else {
-            showNotice("儲存失敗，請檢查瀏覽器是否允許儲存資料。", "error");
-        }
+    document.getElementById("save-btn").addEventListener("click", async () => {
+        await saveSchedule("課表已儲存至資料庫。");
     });
 
-    // =========================
-    // 10. 清空課表
-    // =========================
 
-    document.getElementById("reset-btn").addEventListener("click", () => {
+    // 10. 清空課表
+
+
+    document.getElementById("reset-btn").addEventListener("click", async () => {
+        if (!isLoaded) {
+            showNotice("課表仍在載入中，請稍候再試。", "error");
+            return;
+        }
         if (!Object.keys(schedule).length) {
             showNotice("目前沒有已排課程。");
             return;
         }
-
         if (!confirm("確定要清空全部已排課程嗎？")) {
             return;
         }
 
+        const previousSchedule = { ...schedule };
         schedule = {};
-
         renderSchedule();
-        saveSchedule();
-        showNotice("課表已清空，所有課程已移回待排區。", "success");
+
+        const saved = await saveSchedule("課表已清空，並已同步更新資料庫。");
+        if (!saved) {
+            schedule = previousSchedule;
+            renderSchedule();
+        }
     });
 
-    // =========================
+
     // 11. 啟動
-    // =========================
 
-    loadSchedule();
     renderSchedule();
-    updateStats();
-    applyFilters();
-
-    updateSaveStatus("自動儲存已啟用");
+    loadSchedule();
 </script>
 
 </body>

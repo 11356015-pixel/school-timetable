@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 class Course(models.Model):
@@ -8,3 +9,16 @@ class Course(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.credits}學分)"
+
+class UserSchedule(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="timetable_schedule",
+        verbose_name="使用者",
+    )
+    schedule = models.JSONField(default=dict, blank=True, verbose_name="已排課程")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="最後更新時間")
+
+    def __str__(self):
+        return f"{self.user.username} 的課表"
