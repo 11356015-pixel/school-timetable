@@ -33,4 +33,6 @@ python manage.py runserver
 ```
 * 啟動後開啟 `http://127.0.0.1:8000/`（本機預設使用全新建立的 SQLite 資料庫，不含線上帳號；於網站註冊新帳號登入後即可測試）。
 * macOS / Linux 請改用 `python3 -m venv .venv` 建立虛擬環境，並以 `source .venv/bin/activate` 啟用。
-* 若啟動時出現 `Missing SECRET_KEY`，請在執行 `migrate` 前先輸入 `set DEBUG=True`（macOS / Linux 為 `export DEBUG=True`）。
+* 本機執行時預設使用 SQLite 資料庫，系統會自動產生臨時 SECRET_KEY，無須額外設定環境變數。
+* 重新啟動本機伺服器後可能需要重新登入，但已儲存的帳號及課表資料仍會保留。
+* python manage.py loaddata data.json 僅需於首次建立本機資料庫時執行。

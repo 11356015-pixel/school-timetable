@@ -2,11 +2,19 @@
 """Django's command-line utility for administrative tasks."""
 import os
 import sys
-
+import secrets
 
 def main():
     """Run administrative tasks."""
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+    if (
+        "RENDER" not in os.environ
+        and not os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+        and not os.environ.get("DATABASE_URL")
+        and "SECRET_KEY" not in os.environ
+    ):
+        os.environ["SECRET_KEY"] = secrets.token_urlsafe(64)
+    
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
